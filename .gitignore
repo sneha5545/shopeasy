@@ -1,0 +1,13 @@
+# Dependencies (heavy folders that npm can reinstall anytime)
+node_modules/
+
+# Secret environment variables (NEVER push to GitHub!)
+.env
+
+# Build & log files
+dist/
+*.log
+
+# OS junk files
+.DS_Store
+Thumbs.db
