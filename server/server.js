@@ -2,15 +2,16 @@ import express from 'express';
 import dotenv from 'dotenv';
 import cors from 'cors';
 import connectDB from './config/db.js';
+import authRoutes from './routes/authRoutes.js';
 import { notFound, errorHandler } from './middleware/errorMiddleware.js';
 
 // Load secret values from the .env file into process.env
 dotenv.config();
 
-// Connect to MongoDB Atlas (MUST run AFTER dotenv.config()!)
+// Connect to MongoDB Atlas
 connectDB();
 
-// Create the Express application (our backend server)
+// Create the Express application
 const app = express();
 
 // Middleware: allow frontend requests (CORS) and read JSON request bodies
@@ -25,6 +26,9 @@ app.get('/api/health', (req, res) => {
     environment: process.env.NODE_ENV,
   });
 });
+
+// API Routes
+app.use('/api/auth', authRoutes);
 
 // Error Handling Middlewares (MUST stay AFTER all routes!)
 app.use(notFound);
