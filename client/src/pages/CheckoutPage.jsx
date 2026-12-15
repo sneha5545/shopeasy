@@ -1,6 +1,13 @@
 import { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
-import { MapPin, Truck, ShieldCheck, ShoppingBag, Ticket } from 'lucide-react';
+import {
+  MapPin,
+  Truck,
+  ShieldCheck,
+  ShoppingBag,
+  Ticket,
+  CreditCard,
+} from 'lucide-react';
 import API from '../api/axios';
 import { useAuth } from '../context/AuthContext';
 import { useCart } from '../context/CartContext';
@@ -18,7 +25,7 @@ const CheckoutPage = () => {
     state: '',
     postalCode: '',
   });
-  const [paymentMethod] = useState('COD');
+  const [paymentMethod, setPaymentMethod] = useState('COD');
   const [couponInput, setCouponInput] = useState('');
   const [appliedCoupon, setAppliedCoupon] = useState(null);
   const [couponMsg, setCouponMsg] = useState('');
@@ -71,22 +78,72 @@ const CheckoutPage = () => {
     }
   };
 
+  const handleRazorpayPayment = async () => {
+    if (!window.Razorpay) {
+      setError('Razorpay SDK failed to load. Check internet connection.');
+      setPlacing(false);
+      return;
+    }
+
+    const { data } = await API.post('/payment/create-order', {
+      couponCode: appliedCoupon?.code || '',
+    });
+
+    const options = {
+      key: import.meta.env.VITE_RAZORPAY_KEY_ID,
+      amount: data.razorpayOrder.amount,
+      currency: data.razorpayOrder.currency,
+      name: 'ShopEasy',
+      description: 'Order Payment (Test Mode)',
+      order_id: data.razorpayOrder.id,
+      handler: async (response) => {
+        try {
+          const verifyRes = await API.post('/payment/verify', {
+            ...response,
+            shippingAddress,
+            couponCode: appliedCoupon?.code || '',
+          });
+          resetLocalCart();
+          navigate(`/orders/${verifyRes.data.order._id}`);
+        } catch (err) {
+          setError(err.response?.data?.message || 'Payment verification failed');
+          setPlacing(false);
+        }
+      },
+      prefill: {
+        name: shippingAddress.fullName,
+        email: user?.email || '',
+        contact: shippingAddress.phone,
+      },
+      theme: { color: '#ec4899' },
+      modal: {
+        ondismiss: () => setPlacing(false),
+      },
+    };
+
+    const rzp = new window.Razorpay(options);
+    rzp.open();
+  };
+
   const handlePlaceOrder = async (e) => {
     e.preventDefault();
     setError('');
     setPlacing(true);
 
     try {
-      const { data } = await API.post('/orders', {
-        shippingAddress,
-        paymentMethod,
-        couponCode: appliedCoupon?.code || '',
-      });
-      resetLocalCart();
-      navigate(`/orders/${data.order._id}`);
+      if (paymentMethod === 'Razorpay') {
+        await handleRazorpayPayment();
+      } else {
+        const { data } = await API.post('/orders', {
+          shippingAddress,
+          paymentMethod: 'COD',
+          couponCode: appliedCoupon?.code || '',
+        });
+        resetLocalCart();
+        navigate(`/orders/${data.order._id}`);
+      }
     } catch (err) {
-      setError(err.response?.data?.message || 'Failed to place order. Please try again.');
-    } finally {
+      setError(err.response?.data?.message || 'Failed to place order.');
       setPlacing(false);
     }
   };
@@ -195,31 +252,61 @@ const CheckoutPage = () => {
             </div>
           </div>
 
-          <div className="bg-white p-6 rounded-xl border border-slate-200 shadow-xs">
-            <h2 className="text-lg font-bold text-slate-900 flex items-center gap-2 mb-4">
-              <Truck className="w-5 h-5 text-amber-500" /> Payment Method
+          {/* Payment Method Selection */}
+          <div className="bg-white p-6 rounded-xl border border-slate-200 shadow-xs space-y-3">
+            <h2 className="text-lg font-bold text-slate-900 flex items-center gap-2 mb-2">
+              <CreditCard className="w-5 h-5 text-amber-500" /> Payment Method
             </h2>
-            <label className="flex items-center gap-3 p-3.5 border-2 border-amber-400 bg-amber-50/50 rounded-xl cursor-pointer">
+
+            <label
+              className={`flex items-center gap-3 p-3.5 border-2 rounded-xl cursor-pointer ${
+                paymentMethod === 'COD'
+                  ? 'border-amber-400 bg-amber-50/50'
+                  : 'border-slate-200'
+              }`}
+            >
               <input
                 type="radio"
                 name="paymentMethod"
                 value="COD"
                 checked={paymentMethod === 'COD'}
-                readOnly
+                onChange={(e) => setPaymentMethod(e.target.value)}
               />
               <div>
-                <p className="font-semibold text-slate-900 text-sm">
-                  Cash on Delivery (COD)
+                <p className="font-semibold text-slate-900 text-sm flex items-center gap-1.5">
+                  <Truck className="w-4 h-4 text-slate-600" /> Cash on Delivery (COD)
+                </p>
+                <p className="text-xs text-slate-500">Pay cash or UPI on delivery.</p>
+              </div>
+            </label>
+
+            <label
+              className={`flex items-center gap-3 p-3.5 border-2 rounded-xl cursor-pointer ${
+                paymentMethod === 'Razorpay'
+                  ? 'border-amber-400 bg-amber-50/50'
+                  : 'border-slate-200'
+              }`}
+            >
+              <input
+                type="radio"
+                name="paymentMethod"
+                value="Razorpay"
+                checked={paymentMethod === 'Razorpay'}
+                onChange={(e) => setPaymentMethod(e.target.value)}
+              />
+              <div>
+                <p className="font-semibold text-slate-900 text-sm flex items-center gap-1.5">
+                  <CreditCard className="w-4 h-4 text-amber-500" /> Pay Online via Razorpay (Test Mode)
                 </p>
                 <p className="text-xs text-slate-500">
-                  Pay on delivery (Razorpay online payments coming in Step 5!).
+                  UPI, Cards, Netbanking in safe Razorpay Test Mode (no real money!).
                 </p>
               </div>
             </label>
           </div>
         </div>
 
-        {/* Right: Order Summary + Coupon Box */}
+        {/* Right: Order Summary */}
         <div>
           <div className="bg-white p-6 rounded-xl border border-slate-200 shadow-xs sticky top-24">
             <h2 className="text-lg font-bold text-slate-900 mb-4">Order Summary</h2>
@@ -237,7 +324,6 @@ const CheckoutPage = () => {
               ))}
             </div>
 
-            {/* Coupon Input */}
             <div className="mb-4 pb-4 border-b border-slate-100">
               <label className="text-xs font-semibold text-slate-700 flex items-center gap-1 mb-1.5">
                 <Ticket className="w-3.5 h-3.5 text-amber-500" /> Have a Coupon Code?
@@ -298,7 +384,11 @@ const CheckoutPage = () => {
               disabled={placing}
               className="w-full bg-amber-400 hover:bg-amber-500 disabled:opacity-60 text-slate-900 font-bold py-3 rounded-xl transition cursor-pointer"
             >
-              {placing ? 'Placing Order...' : 'Place Order'}
+              {placing
+                ? 'Processing...'
+                : paymentMethod === 'Razorpay'
+                ? 'Pay Now with Razorpay'
+                : 'Place Order'}
             </button>
 
             <p className="text-xs text-slate-400 flex items-center justify-center gap-1 mt-3">
