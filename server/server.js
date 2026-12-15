@@ -18,17 +18,12 @@ import paymentRoutes from './routes/paymentRoutes.js';
 import { notFound, errorHandler } from './middleware/errorMiddleware.js';
 
 dotenv.config();
-connectDB();
 
 const app = express();
 
-// Trust reverse proxy (required for Render deployment rate limiting)
 app.set('trust proxy', 1);
-
-// 1. Security HTTP headers
 app.use(helmet());
 
-// 2. Strict CORS: only allow our ShopEasy frontend
 const allowedOrigins = (process.env.CLIENT_URL || 'http://localhost:5173')
   .split(',')
   .map((url) => url.trim());
@@ -36,7 +31,6 @@ const allowedOrigins = (process.env.CLIENT_URL || 'http://localhost:5173')
 app.use(
   cors({
     origin: (origin, callback) => {
-      // Allow tools like Postman (no origin) or our allowed frontend URLs
       if (!origin || allowedOrigins.includes(origin)) {
         callback(null, true);
       } else {
@@ -47,10 +41,19 @@ app.use(
   })
 );
 
-// 3. Body parser with size limit (blocks oversized payload attacks)
 app.use(express.json({ limit: '100kb' }));
 
-// 4. Clean req.body against NoSQL injection keys ($ or .)
+// Ensure MongoDB is connected before handling any request
+app.use(async (req, res, next) => {
+  try {
+    await connectDB();
+    next();
+  } catch (err) {
+    next(err);
+  }
+});
+
+// Clean req.body against NoSQL injection keys ($ or .)
 const sanitizeObject = (obj) => {
   if (!obj || typeof obj !== 'object') return;
   for (const key of Object.keys(obj)) {
@@ -67,22 +70,20 @@ app.use((req, res, next) => {
   next();
 });
 
-// 5. Rate limiting
 const apiLimiter = rateLimit({
-  windowMs: 15 * 60 * 1000, // 15 minutes
+  windowMs: 15 * 60 * 1000,
   max: 200,
   message: { success: false, message: 'Too many requests, please try again later.' },
 });
 
 const authLimiter = rateLimit({
   windowMs: 15 * 60 * 1000,
-  max: 25, // Stricter limit on login/register to stop brute-force attacks
+  max: 25,
   message: { success: false, message: 'Too many login attempts. Please wait 15 minutes.' },
 });
 
 app.use('/api', apiLimiter);
 
-// Health Check Route
 app.get('/api/health', (req, res) => {
   res.status(200).json({
     success: true,
@@ -91,7 +92,6 @@ app.get('/api/health', (req, res) => {
   });
 });
 
-// API Routes
 app.use('/api/auth', authLimiter, authRoutes);
 app.use('/api/categories', categoryRoutes);
 app.use('/api/products', productRoutes);
@@ -107,7 +107,14 @@ app.use('/api/payment', paymentRoutes);
 app.use(notFound);
 app.use(errorHandler);
 
-const PORT = process.env.PORT || 5000;
-app.listen(PORT, () => {
-  console.log(`Server is running on http://localhost:${PORT}`);
-});
+// Only start local port listener when running on our laptop (not on Vercel)
+if (!process.env.VERCEL) {
+  const PORT = process.env.PORT || 5000;
+  connectDB().then(() => {
+    app.listen(PORT, () => {
+      console.log(`Server is running on http://localhost:${PORT}`);
+    });
+  });
+}
+
+export default app;
