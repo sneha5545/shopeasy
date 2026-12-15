@@ -1,17 +1,19 @@
 import { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
-import { ShoppingCart, Star, Check } from 'lucide-react';
+import { ShoppingCart, Star, Check, Heart } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import { useCart } from '../context/CartContext';
 
 const ProductCard = ({ product }) => {
-  const { user } = useAuth();
+  const { user, wishlistIds, toggleWishlist } = useAuth();
   const { addToCart } = useCart();
   const navigate = useNavigate();
 
   const [adding, setAdding] = useState(false);
   const [added, setAdded] = useState(false);
   const [errorMsg, setErrorMsg] = useState('');
+
+  const isWishlisted = wishlistIds.includes(product._id);
 
   const imageUrl =
     product.images?.[0]?.url ||
@@ -36,16 +38,42 @@ const ProductCard = ({ product }) => {
     }
   };
 
+  const handleWishlist = async (e) => {
+    e.preventDefault();
+    if (!user) {
+      navigate('/login');
+      return;
+    }
+    try {
+      await toggleWishlist(product._id);
+    } catch (err) {
+      console.error('Wishlist toggle failed:', err);
+    }
+  };
+
   return (
     <div className="bg-white rounded-xl border border-slate-200 shadow-sm hover:shadow-md transition overflow-hidden flex flex-col">
-      {/* Product Image */}
-      <Link to={`/products/${product._id}`} className="block bg-slate-100 h-52 overflow-hidden">
-        <img
-          src={imageUrl}
-          alt={product.name}
-          className="w-full h-full object-cover hover:scale-105 transition duration-300"
-        />
-      </Link>
+      {/* Product Image + Heart Wishlist Toggle */}
+      <div className="relative bg-slate-100 h-52 overflow-hidden">
+        <Link to={`/products/${product._id}`} className="block w-full h-full">
+          <img
+            src={imageUrl}
+            alt={product.name}
+            className="w-full h-full object-cover hover:scale-105 transition duration-300"
+          />
+        </Link>
+        <button
+          onClick={handleWishlist}
+          aria-label="Toggle wishlist"
+          className="absolute top-2.5 right-2.5 bg-white/90 hover:bg-white p-2 rounded-full shadow-sm transition cursor-pointer"
+        >
+          <Heart
+            className={`w-4 h-4 ${
+              isWishlisted ? 'text-amber-500 fill-amber-500' : 'text-slate-500'
+            }`}
+          />
+        </button>
+      </div>
 
       {/* Product Info */}
       <div className="p-4 flex flex-col flex-1">
@@ -65,7 +93,6 @@ const ProductCard = ({ product }) => {
           {product.name}
         </Link>
 
-        {/* Star Rating */}
         <div className="flex items-center gap-1.5 mb-3">
           <span className="inline-flex items-center gap-1 bg-emerald-600 text-white text-xs font-semibold px-2 py-0.5 rounded">
             {product.rating > 0 ? product.rating.toFixed(1) : 'New'}
@@ -76,7 +103,6 @@ const ProductCard = ({ product }) => {
           </span>
         </div>
 
-        {/* Price + Add to Cart pushed to bottom */}
         <div className="mt-auto">
           <div className="flex items-baseline justify-between mb-3">
             <span className="text-xl font-bold text-slate-900">
@@ -91,9 +117,7 @@ const ProductCard = ({ product }) => {
             </span>
           </div>
 
-          {errorMsg && (
-            <p className="text-xs text-red-600 mb-2">{errorMsg}</p>
-          )}
+          {errorMsg && <p className="text-xs text-red-600 mb-2">{errorMsg}</p>}
 
           <button
             onClick={handleAddToCart}

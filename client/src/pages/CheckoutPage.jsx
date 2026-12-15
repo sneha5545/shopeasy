@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
-import { MapPin, Truck, ShieldCheck, ShoppingBag } from 'lucide-react';
+import { MapPin, Truck, ShieldCheck, ShoppingBag, Ticket } from 'lucide-react';
 import API from '../api/axios';
 import { useAuth } from '../context/AuthContext';
 import { useCart } from '../context/CartContext';
@@ -19,6 +19,9 @@ const CheckoutPage = () => {
     postalCode: '',
   });
   const [paymentMethod] = useState('COD');
+  const [couponInput, setCouponInput] = useState('');
+  const [appliedCoupon, setAppliedCoupon] = useState(null);
+  const [couponMsg, setCouponMsg] = useState('');
   const [placing, setPlacing] = useState(false);
   const [error, setError] = useState('');
 
@@ -49,7 +52,24 @@ const CheckoutPage = () => {
   }
 
   const shippingFee = cart.subtotal >= 499 ? 0 : 49;
-  const grandTotal = cart.subtotal + shippingFee;
+  const discountAmount = appliedCoupon?.discountPrice || 0;
+  const grandTotal = Math.max(0, cart.subtotal + shippingFee - discountAmount);
+
+  const handleApplyCoupon = async () => {
+    setCouponMsg('');
+    if (!couponInput.trim()) return;
+    try {
+      const { data } = await API.post('/coupons/apply', {
+        code: couponInput.trim(),
+        itemsPrice: cart.subtotal,
+      });
+      setAppliedCoupon(data);
+      setCouponMsg(`Applied ${data.code}! You save ₹${data.discountPrice}`);
+    } catch (err) {
+      setAppliedCoupon(null);
+      setCouponMsg(err.response?.data?.message || 'Invalid coupon');
+    }
+  };
 
   const handlePlaceOrder = async (e) => {
     e.preventDefault();
@@ -60,6 +80,7 @@ const CheckoutPage = () => {
       const { data } = await API.post('/orders', {
         shippingAddress,
         paymentMethod,
+        couponCode: appliedCoupon?.code || '',
       });
       resetLocalCart();
       navigate(`/orders/${data.order._id}`);
@@ -81,9 +102,7 @@ const CheckoutPage = () => {
       )}
 
       <form onSubmit={handlePlaceOrder} className="grid grid-cols-1 lg:grid-cols-3 gap-8">
-        {/* Left: Delivery Address & Payment Method */}
         <div className="lg:col-span-2 space-y-6">
-          {/* Shipping Address Card */}
           <div className="bg-white p-6 rounded-xl border border-slate-200 shadow-xs">
             <h2 className="text-lg font-bold text-slate-900 flex items-center gap-2 mb-4">
               <MapPin className="w-5 h-5 text-amber-500" /> Delivery Address
@@ -100,11 +119,9 @@ const CheckoutPage = () => {
                   required
                   value={shippingAddress.fullName}
                   onChange={handleChange}
-                  placeholder="Sneha Shetti"
-                  className="w-full px-3.5 py-2 border border-slate-300 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-amber-400"
+                  className="w-full px-3.5 py-2 border border-slate-300 rounded-lg text-sm"
                 />
               </div>
-
               <div>
                 <label className="block text-sm font-medium text-slate-700 mb-1">
                   Mobile Number
@@ -116,10 +133,9 @@ const CheckoutPage = () => {
                   value={shippingAddress.phone}
                   onChange={handleChange}
                   placeholder="9876543210"
-                  className="w-full px-3.5 py-2 border border-slate-300 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-amber-400"
+                  className="w-full px-3.5 py-2 border border-slate-300 rounded-lg text-sm"
                 />
               </div>
-
               <div className="sm:col-span-2">
                 <label className="block text-sm font-medium text-slate-700 mb-1">
                   House / Flat / Street Address
@@ -131,10 +147,9 @@ const CheckoutPage = () => {
                   value={shippingAddress.addressLine}
                   onChange={handleChange}
                   placeholder="12 MG Road, Indiranagar"
-                  className="w-full px-3.5 py-2 border border-slate-300 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-amber-400"
+                  className="w-full px-3.5 py-2 border border-slate-300 rounded-lg text-sm"
                 />
               </div>
-
               <div>
                 <label className="block text-sm font-medium text-slate-700 mb-1">
                   City
@@ -146,10 +161,9 @@ const CheckoutPage = () => {
                   value={shippingAddress.city}
                   onChange={handleChange}
                   placeholder="Bengaluru"
-                  className="w-full px-3.5 py-2 border border-slate-300 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-amber-400"
+                  className="w-full px-3.5 py-2 border border-slate-300 rounded-lg text-sm"
                 />
               </div>
-
               <div>
                 <label className="block text-sm font-medium text-slate-700 mb-1">
                   State
@@ -161,10 +175,9 @@ const CheckoutPage = () => {
                   value={shippingAddress.state}
                   onChange={handleChange}
                   placeholder="Karnataka"
-                  className="w-full px-3.5 py-2 border border-slate-300 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-amber-400"
+                  className="w-full px-3.5 py-2 border border-slate-300 rounded-lg text-sm"
                 />
               </div>
-
               <div>
                 <label className="block text-sm font-medium text-slate-700 mb-1">
                   PIN Code
@@ -176,13 +189,12 @@ const CheckoutPage = () => {
                   value={shippingAddress.postalCode}
                   onChange={handleChange}
                   placeholder="560038"
-                  className="w-full px-3.5 py-2 border border-slate-300 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-amber-400"
+                  className="w-full px-3.5 py-2 border border-slate-300 rounded-lg text-sm"
                 />
               </div>
             </div>
           </div>
 
-          {/* Payment Method Card */}
           <div className="bg-white p-6 rounded-xl border border-slate-200 shadow-xs">
             <h2 className="text-lg font-bold text-slate-900 flex items-center gap-2 mb-4">
               <Truck className="w-5 h-5 text-amber-500" /> Payment Method
@@ -194,26 +206,25 @@ const CheckoutPage = () => {
                 value="COD"
                 checked={paymentMethod === 'COD'}
                 readOnly
-                className="accent-amber-500"
               />
               <div>
                 <p className="font-semibold text-slate-900 text-sm">
                   Cash on Delivery (COD)
                 </p>
                 <p className="text-xs text-slate-500">
-                  Pay with cash or UPI when your order arrives. (Razorpay online pay will be added in Phase 8!)
+                  Pay on delivery (Razorpay online payments coming in Step 5!).
                 </p>
               </div>
             </label>
           </div>
         </div>
 
-        {/* Right: Order Summary */}
+        {/* Right: Order Summary + Coupon Box */}
         <div>
           <div className="bg-white p-6 rounded-xl border border-slate-200 shadow-xs sticky top-24">
             <h2 className="text-lg font-bold text-slate-900 mb-4">Order Summary</h2>
 
-            <div className="space-y-3 max-h-60 overflow-y-auto border-b border-slate-100 pb-4 mb-4">
+            <div className="space-y-3 max-h-52 overflow-y-auto border-b border-slate-100 pb-4 mb-4">
               {cart.items.map(({ product, quantity }) => (
                 <div key={product._id} className="flex justify-between text-sm gap-2">
                   <span className="text-slate-700 line-clamp-1">
@@ -224,6 +235,38 @@ const CheckoutPage = () => {
                   </span>
                 </div>
               ))}
+            </div>
+
+            {/* Coupon Input */}
+            <div className="mb-4 pb-4 border-b border-slate-100">
+              <label className="text-xs font-semibold text-slate-700 flex items-center gap-1 mb-1.5">
+                <Ticket className="w-3.5 h-3.5 text-amber-500" /> Have a Coupon Code?
+              </label>
+              <div className="flex gap-2">
+                <input
+                  type="text"
+                  value={couponInput}
+                  onChange={(e) => setCouponInput(e.target.value.toUpperCase())}
+                  placeholder="Enter SAVE10"
+                  className="flex-1 px-3 py-1.5 border border-slate-300 rounded-lg text-sm uppercase"
+                />
+                <button
+                  type="button"
+                  onClick={handleApplyCoupon}
+                  className="bg-slate-900 hover:bg-slate-800 text-white text-xs font-semibold px-3.5 py-1.5 rounded-lg cursor-pointer"
+                >
+                  Apply
+                </button>
+              </div>
+              {couponMsg && (
+                <p
+                  className={`text-xs mt-1.5 ${
+                    appliedCoupon ? 'text-emerald-600 font-medium' : 'text-red-600'
+                  }`}
+                >
+                  {couponMsg}
+                </p>
+              )}
             </div>
 
             <div className="space-y-2 text-sm border-b border-slate-100 pb-4 mb-4">
@@ -237,6 +280,12 @@ const CheckoutPage = () => {
                   {shippingFee === 0 ? 'FREE' : `₹${shippingFee}`}
                 </span>
               </div>
+              {discountAmount > 0 && (
+                <div className="flex justify-between text-emerald-600 font-semibold">
+                  <span>Coupon ({appliedCoupon.code})</span>
+                  <span>-₹{discountAmount.toLocaleString('en-IN')}</span>
+                </div>
+              )}
             </div>
 
             <div className="flex justify-between text-lg font-bold text-slate-900 mb-6">

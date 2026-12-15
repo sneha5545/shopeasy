@@ -1,17 +1,26 @@
 import { useEffect, useState } from 'react';
 import { useParams, useNavigate, Link } from 'react-router-dom';
-import { ArrowLeft, ShoppingCart, Star, Check, ShieldCheck, Truck } from 'lucide-react';
+import {
+  ArrowLeft,
+  ShoppingCart,
+  Star,
+  Check,
+  ShieldCheck,
+  Truck,
+  Trash2,
+} from 'lucide-react';
 import API from '../api/axios';
 import { useAuth } from '../context/AuthContext';
 import { useCart } from '../context/CartContext';
 
 const ProductDetailPage = () => {
-  const { id } = useParams(); // Reads :id from /products/:id
+  const { id } = useParams();
   const navigate = useNavigate();
   const { user } = useAuth();
   const { addToCart } = useCart();
 
   const [product, setProduct] = useState(null);
+  const [reviews, setReviews] = useState([]);
   const [selectedImage, setSelectedImage] = useState(0);
   const [quantity, setQuantity] = useState(1);
   const [loading, setLoading] = useState(true);
@@ -20,23 +29,33 @@ const ProductDetailPage = () => {
   const [added, setAdded] = useState(false);
   const [cartError, setCartError] = useState('');
 
-  useEffect(() => {
-    const fetchProduct = async () => {
-      setLoading(true);
-      setError('');
-      try {
-        const { data } = await API.get(`/products/${id}`);
-        setProduct(data.product);
-        setSelectedImage(0);
-        setQuantity(1);
-      } catch (err) {
-        setError(err.response?.data?.message || 'Product not found');
-      } finally {
-        setLoading(false);
-      }
-    };
+  // Review form state
+  const [rating, setRating] = useState(5);
+  const [comment, setComment] = useState('');
+  const [reviewError, setReviewError] = useState('');
+  const [submittingReview, setSubmittingReview] = useState(false);
 
-    fetchProduct();
+  const loadProductAndReviews = async () => {
+    setLoading(true);
+    setError('');
+    try {
+      const [prodRes, revRes] = await Promise.all([
+        API.get(`/products/${id}`),
+        API.get(`/reviews/${id}`),
+      ]);
+      setProduct(prodRes.data.product);
+      setReviews(revRes.data.reviews || []);
+      setSelectedImage(0);
+      setQuantity(1);
+    } catch (err) {
+      setError(err.response?.data?.message || 'Product not found');
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  useEffect(() => {
+    loadProductAndReviews();
   }, [id]);
 
   const handleAddToCart = async () => {
@@ -55,6 +74,32 @@ const ProductDetailPage = () => {
       setCartError(err.response?.data?.message || 'Could not add to cart');
     } finally {
       setAdding(false);
+    }
+  };
+
+  const handleSubmitReview = async (e) => {
+    e.preventDefault();
+    setReviewError('');
+    setSubmittingReview(true);
+    try {
+      await API.post(`/reviews/${id}`, { rating, comment });
+      setComment('');
+      setRating(5);
+      await loadProductAndReviews();
+    } catch (err) {
+      setReviewError(err.response?.data?.message || 'Failed to submit review');
+    } finally {
+      setSubmittingReview(false);
+    }
+  };
+
+  const handleDeleteReview = async (reviewId) => {
+    if (!window.confirm('Delete this review?')) return;
+    try {
+      await API.delete(`/reviews/${reviewId}`);
+      await loadProductAndReviews();
+    } catch (err) {
+      alert(err.response?.data?.message || 'Could not delete review');
     }
   };
 
@@ -88,7 +133,6 @@ const ProductDetailPage = () => {
 
   return (
     <div className="max-w-6xl mx-auto px-4 py-8">
-      {/* Back Button */}
       <Link
         to="/products"
         className="inline-flex items-center gap-1.5 text-sm text-slate-600 hover:text-slate-900 mb-6"
@@ -98,7 +142,6 @@ const ProductDetailPage = () => {
 
       {/* Main Product Card */}
       <div className="bg-white rounded-2xl border border-slate-200 shadow-xs p-6 md:p-8 grid grid-cols-1 md:grid-cols-2 gap-8">
-        {/* Left: Image Gallery */}
         <div>
           <div className="bg-slate-100 rounded-xl overflow-hidden h-80 sm:h-96 mb-3 border border-slate-200">
             <img
@@ -125,7 +168,6 @@ const ProductDetailPage = () => {
           )}
         </div>
 
-        {/* Right: Product Info & Actions */}
         <div className="flex flex-col">
           <div className="flex items-center gap-2 text-xs text-slate-500 mb-2">
             <span className="font-semibold uppercase tracking-wider text-blue-600">
@@ -139,7 +181,6 @@ const ProductDetailPage = () => {
             {product.name}
           </h1>
 
-          {/* Rating Pill */}
           <div className="flex items-center gap-2 mb-4">
             <span className="inline-flex items-center gap-1 bg-emerald-600 text-white text-xs font-bold px-2.5 py-1 rounded">
               {product.rating > 0 ? product.rating.toFixed(1) : 'New'}
@@ -150,7 +191,6 @@ const ProductDetailPage = () => {
             </span>
           </div>
 
-          {/* Price */}
           <div className="border-t border-b border-slate-100 py-4 mb-4">
             <p className="text-3xl font-extrabold text-slate-900">
               ₹{product.price.toLocaleString('en-IN')}
@@ -158,12 +198,10 @@ const ProductDetailPage = () => {
             <p className="text-xs text-slate-500 mt-1">Inclusive of all taxes</p>
           </div>
 
-          {/* Description */}
           <p className="text-slate-600 text-sm leading-relaxed mb-6">
             {product.description}
           </p>
 
-          {/* Stock Badge */}
           <p
             className={`text-sm font-semibold mb-4 ${
               product.stock > 0 ? 'text-emerald-600' : 'text-red-600'
@@ -174,7 +212,6 @@ const ProductDetailPage = () => {
               : 'Currently Out of Stock'}
           </p>
 
-          {/* Quantity Selector + Add to Cart */}
           {product.stock > 0 && (
             <div className="flex flex-wrap items-center gap-4 mb-4">
               <div className="flex items-center border border-slate-300 rounded-lg">
@@ -224,7 +261,6 @@ const ProductDetailPage = () => {
             <p className="text-sm text-red-600 mb-3">{cartError}</p>
           )}
 
-          {/* Trust Badges */}
           <div className="mt-auto pt-4 border-t border-slate-100 grid grid-cols-2 gap-3 text-xs text-slate-600">
             <div className="flex items-center gap-2">
               <Truck className="w-4 h-4 text-amber-500" />
@@ -238,16 +274,132 @@ const ProductDetailPage = () => {
         </div>
       </div>
 
-      {/* Reviews Section Preview (we will wire live Reviews in Phase 8!) */}
-      <div className="bg-white rounded-2xl border border-slate-200 shadow-xs p-6 mt-8">
-        <h2 className="text-lg font-bold text-slate-900 mb-2">
-          Customer Ratings &amp; Reviews
-        </h2>
-        <p className="text-sm text-slate-500">
-          {product.numReviews === 0
-            ? 'No reviews yet. Interactive star ratings & customer reviews will be enabled in Phase 8!'
-            : `Rated ${product.rating.toFixed(1)} out of 5 based on ${product.numReviews} reviews.`}
-        </p>
+      {/* Interactive Reviews Section */}
+      <div className="bg-white rounded-2xl border border-slate-200 shadow-xs p-6 md:p-8 mt-8 grid grid-cols-1 lg:grid-cols-3 gap-8">
+        {/* Write a Review Form */}
+        <div>
+          <h2 className="text-lg font-bold text-slate-900 mb-3">Write a Review</h2>
+          {!user ? (
+            <p className="text-sm text-slate-600">
+              Please{' '}
+              <Link to="/login" className="text-blue-600 font-semibold hover:underline">
+                sign in
+              </Link>{' '}
+              to leave a rating and review.
+            </p>
+          ) : (
+            <form onSubmit={handleSubmitReview} className="space-y-4">
+              {reviewError && (
+                <div className="bg-red-50 border border-red-200 text-red-700 text-xs px-3 py-2 rounded-lg">
+                  {reviewError}
+                </div>
+              )}
+
+              <div>
+                <label className="block text-sm font-medium text-slate-700 mb-1.5">
+                  Your Rating
+                </label>
+                <div className="flex items-center gap-1">
+                  {[1, 2, 3, 4, 5].map((star) => (
+                    <button
+                      key={star}
+                      type="button"
+                      onClick={() => setRating(star)}
+                      className="p-1 cursor-pointer"
+                    >
+                      <Star
+                        className={`w-6 h-6 ${
+                          star <= rating
+                            ? 'text-amber-500 fill-amber-400'
+                            : 'text-slate-300'
+                        }`}
+                      />
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              <div>
+                <label className="block text-sm font-medium text-slate-700 mb-1.5">
+                  Your Review
+                </label>
+                <textarea
+                  rows="3"
+                  required
+                  value={comment}
+                  onChange={(e) => setComment(e.target.value)}
+                  placeholder="Share your experience with this product..."
+                  className="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-amber-400"
+                />
+              </div>
+
+              <button
+                type="submit"
+                disabled={submittingReview}
+                className="w-full bg-amber-400 hover:bg-amber-500 disabled:opacity-50 text-slate-900 font-bold text-sm py-2.5 rounded-lg transition cursor-pointer"
+              >
+                {submittingReview ? 'Submitting...' : 'Submit Review'}
+              </button>
+            </form>
+          )}
+        </div>
+
+        {/* Customer Reviews List */}
+        <div className="lg:col-span-2">
+          <h2 className="text-lg font-bold text-slate-900 mb-4">
+            Customer Reviews ({reviews.length})
+          </h2>
+
+          {reviews.length === 0 ? (
+            <p className="text-sm text-slate-500">
+              No reviews yet. Be the first to review this product!
+            </p>
+          ) : (
+            <div className="space-y-4">
+              {reviews.map((rev) => {
+                const canDelete =
+                  user && (user._id === rev.user?._id || user.role === 'admin');
+
+                return (
+                  <div
+                    key={rev._id}
+                    className="border border-slate-100 bg-slate-50/70 p-4 rounded-xl"
+                  >
+                    <div className="flex items-center justify-between gap-2 mb-2">
+                      <div className="flex items-center gap-2">
+                        <span className="inline-flex items-center gap-1 bg-emerald-600 text-white text-xs font-bold px-2 py-0.5 rounded">
+                          {rev.rating} <Star className="w-3 h-3 fill-current" />
+                        </span>
+                        <span className="font-semibold text-sm text-slate-900">
+                          {rev.user?.name || 'Customer'}
+                        </span>
+                        <span className="text-xs text-slate-400">
+                          •{' '}
+                          {new Date(rev.createdAt).toLocaleDateString('en-IN', {
+                            day: 'numeric',
+                            month: 'short',
+                            year: 'numeric',
+                          })}
+                        </span>
+                      </div>
+
+                      {canDelete && (
+                        <button
+                          onClick={() => handleDeleteReview(rev._id)}
+                          className="text-slate-400 hover:text-red-600 cursor-pointer"
+                          title="Delete review"
+                        >
+                          <Trash2 className="w-4 h-4" />
+                        </button>
+                      )}
+                    </div>
+                    <p className="text-sm text-slate-700">{rev.comment}</p>
+                  </div>
+                );
+              })}
+            </div>
+          )}
+        </div>
       </div>
     </div>
   );

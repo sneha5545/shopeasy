@@ -11,6 +11,7 @@ import API from '../api/axios';
 import AdminProducts from '../components/admin/AdminProducts';
 import AdminOrders from '../components/admin/AdminOrders';
 import AdminUsers from '../components/admin/AdminUsers';
+import AdminCoupons from '../components/admin/AdminCoupons';
 
 const AdminDashboardPage = () => {
   const [activeTab, setActiveTab] = useState('overview');
@@ -54,6 +55,7 @@ const AdminDashboardPage = () => {
     { id: 'products', label: `Products (${products.length})` },
     { id: 'orders', label: `Orders (${orders.length})` },
     { id: 'users', label: `Users (${users.length})` },
+    { id: 'coupons', label: 'Coupons' },
   ];
 
   return (
@@ -64,7 +66,7 @@ const AdminDashboardPage = () => {
             <ShieldCheck className="w-6 h-6 text-amber-500" /> Admin Dashboard
           </h1>
           <p className="text-sm text-slate-500">
-            Manage ShopEasy products, customer orders, and user accounts
+            Manage ShopEasy products, customer orders, users, and coupons
           </p>
         </div>
 
@@ -222,6 +224,8 @@ const AdminDashboardPage = () => {
           {activeTab === 'users' && (
             <AdminUsers users={users} onRefresh={loadDashboardData} />
           )}
+
+          {activeTab === 'coupons' && <AdminCoupons />}
         </>
       )}
     </div>
